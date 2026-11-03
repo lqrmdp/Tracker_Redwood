@@ -13,8 +13,9 @@
   const {
     BRAND, MODULES, ESTADOS, ESTADO_ORDER, SUBS, SUB_ORDER,
     keyOf, buildSeedDoc, fmtDateTime, fmtDate, csvEscape,
-    Icon, I, LockScreen, FilterSelect, DetailModal,
+    Icon, I, LockScreen, FilterSelect, DetailModal, HoursTab,
     getSession, loadDefinitions, loadCells, upsertCell, subscribeCells,
+    loadHours, subscribeHours,
   } = window.RW;
   // CLIENTS, PMS y SEED no se destructuran aquí: solo existen tras el login.
   // Se leen de window.RW dentro de TrackerApp (los pone la puerta de acceso).
@@ -77,6 +78,7 @@
     const [syncing, setSyncing] = useState(false);
     const [testMode, setTestMode] = useState(false);
     const testModeRef = useRef(false); // evita que el "tiempo real" pise el modo prueba
+    const [hoursData, setHoursData] = useState(null); // horas de Redmine (tabla `hours`)
 
     // Filtros
     const [fPM, setFPM] = useState("");
@@ -106,6 +108,15 @@
       return unsub;
     }, [loadDoc]);
 
+    // Horas de Redmine: carga inicial + tiempo real (cuando alguien actualiza el bloque).
+    useEffect(() => {
+      loadHours().then(setHoursData).catch(() => {});
+      const unsub = subscribeHours(() => {
+        if (!testModeRef.current) loadHours().then(setHoursData).catch(() => {});
+      });
+      return unsub;
+    }, []);
+
     /* ---------- Modo prueba (local, no toca la base) ---------- */
     function enterTestMode() {
       testModeRef.current = true;
@@ -114,6 +125,7 @@
     function exitTestMode() {
       testModeRef.current = false;
       setTestMode(false); setSaveError(""); setSelected(null); loadDoc(true);
+      loadHours().then(setHoursData).catch(() => {}); // descarta horas de prueba
     }
 
     /* ---------- Guardado ---------- */
@@ -144,6 +156,31 @@
       Object.values(cells).forEach((c) => { if (acc[c.estado] !== undefined) acc[c.estado]++; });
       return acc;
     }, [cells]);
+    /* ---------- Avance (Cambio A): % sobre casos aplicables ----------
+       Aplicables = Activo + En curso + Pendientes (Potencial, cualquier etapa).
+       "No aplica" y "Sin capturar" quedan fuera; "Sin capturar" se muestra aparte.
+       Los 3 % cuadran a 100 (mayor resto). */
+    const progreso = useMemo(() => {
+      const items = [
+        { key: "ACTIVO",    label: "Activos",   n: counts.ACTIVO },
+        { key: "CURSO",     label: "En curso",  n: counts.CURSO },
+        { key: "POTENCIAL", label: "Pendientes", n: counts.POTENCIAL },
+      ];
+      const aplicables = items.reduce((s, it) => s + it.n, 0);
+      if (aplicables === 0) {
+        items.forEach((it) => { it.pct = 0; });
+      } else {
+        const raw = items.map((it) => (it.n / aplicables) * 100);
+        const pct = raw.map((v) => Math.floor(v));
+        let resto = 100 - pct.reduce((a, b) => a + b, 0);
+        const porFrac = raw
+          .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+          .sort((a, b) => b.frac - a.frac);
+        for (let k = 0; k < resto; k++) pct[porFrac[k].i]++;
+        items.forEach((it, i) => { it.pct = pct[i]; });
+      }
+      return { aplicables, items, sinCapturar: counts.SIN };
+    }, [counts]);
     const potenciales = useMemo(() => {
       const list = [];
       MODULES.forEach((mod) => CLIENTS.forEach((cl) => {
@@ -206,6 +243,7 @@
       { id: "matriz",       label: "Matriz",       icon: I.Grid },
       { id: "potenciales",  label: "Potenciales",  icon: I.Target, badge: potenciales.filter((p) => p.sub !== "descartado").length },
       { id: "dashboard",    label: "Dashboard",    icon: I.Bar },
+      { id: "estimaciones", label: "Horas",        icon: I.Ticket },
     ];
 
     return (
@@ -489,6 +527,36 @@
           {/* DASHBOARD */}
           {tab === "dashboard" && (
             <section className="space-y-5">
+
+              {/* Indicadores de avance (% sobre casos aplicables) */}
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {progreso.items.map((it) => (
+                    <div key={it.key} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                      <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-500">
+                        <span className={"w-2.5 h-2.5 rounded-full " + ESTADOS[it.key].dot} />
+                        {it.label}
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="text-4xl font-bold text-gray-800" style={{ fontFamily: "Georgia, serif" }}>
+                          {progreso.aplicables ? it.pct + "%" : "—"}
+                        </span>
+                        <span className="text-sm text-gray-400">{it.n} {it.n === 1 ? "caso" : "casos"}</span>
+                      </div>
+                      <div className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden">
+                        <div className={"h-full rounded-full transition-all " + ESTADOS[it.key].dot}
+                          style={{ width: (progreso.aplicables ? it.pct : 0) + "%" }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-gray-400">
+                  Porcentaje sobre <span className="font-medium text-gray-500">{progreso.aplicables}</span> casos aplicables
+                  (excluye «No aplica»). <span className="mx-1">·</span>
+                  <span className="font-medium text-gray-500">Sin capturar: {progreso.sinCapturar}</span>
+                </p>
+              </div>
+
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 {ESTADO_ORDER.map((e) => (
                   <div key={e} className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
@@ -579,6 +647,11 @@
                 </div>
               </div>
             </section>
+          )}
+
+          {/* HORAS (Estimaciones y tiempo dedicado) */}
+          {tab === "estimaciones" && (
+            <HoursTab cells={cells} hoursData={hoursData} testMode={testMode} onSaved={setHoursData} />
           )}
         </main>
 

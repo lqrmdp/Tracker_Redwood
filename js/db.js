@@ -77,8 +77,34 @@
     return () => { sb.removeChannel(ch); };
   }
 
+  /* ---------- Horas (export de Redmine procesado) — un solo registro ----------
+     data = { updatedAt, origen, map: { "<ticket>": {estimacion, dedicado, estado, asunto, proyecto, facturacion} } } */
+  async function loadHours() {
+    const { data, error } = await sb.from("hours").select("data").eq("id", 1).maybeSingle();
+    if (error) throw error;
+    return data ? data.data : null;
+  }
+  async function saveHours(obj) {
+    const { error } = await sb.from("hours").upsert({ id: 1, data: obj }, { onConflict: "id" });
+    if (error) throw error;
+  }
+  function subscribeHours(onChange) {
+    const ch = sb.channel("hours-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "hours" }, onChange)
+      .subscribe();
+    return () => { sb.removeChannel(ch); };
+  }
+
+  /* Dispara la Edge Function que jala Redmine y actualiza la tabla `hours`. */
+  async function refreshFromRedmine() {
+    const { data, error } = await sb.functions.invoke("refresh-hours", { body: {} });
+    if (error) throw error;
+    return data; // { ok, tickets, fallidos, total }
+  }
+
   window.RW = Object.assign(window.RW || {}, {
     sb, getSession, signIn, signOut,
     loadDefinitions, loadCells, upsertCell, deleteAllCells, subscribeCells, rowToCell,
+    loadHours, saveHours, subscribeHours, refreshFromRedmine,
   });
 })();

@@ -88,14 +88,18 @@
               </div>
             )}
 
-            {estado === "CURSO" && (
+            {(estado === "CURSO" || estado === "ACTIVO") && (
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                 <label className="text-xs font-semibold uppercase tracking-wide text-blue-800 flex items-center gap-1.5 mb-1.5">
-                  <Icon path={I.Ticket} className="w-3.5 h-3.5" /> Ticket de mesa de ayuda
+                  <Icon path={I.Ticket} className="w-3.5 h-3.5" /> Ticket de Redmine
+                  {estado === "CURSO" && <span className="text-blue-500 normal-case font-normal">(obligatorio)</span>}
                 </label>
                 <input type="text" value={ticket} onChange={(e) => setTicket(e.target.value)}
-                  placeholder="Ej. 45872 o el identificador de tu mesa de ayuda"
+                  placeholder="Ej. 24846 (puedes poner varios: 24846, 26223)"
                   className="w-full bg-white border border-blue-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+                <p className="mt-1.5 text-[11px] text-blue-600">
+                  El número de ticket de Redmine permite cruzar las horas estimadas y dedicadas en la pestaña «Horas».
+                </p>
               </div>
             )}
 
