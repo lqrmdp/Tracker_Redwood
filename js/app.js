@@ -88,6 +88,19 @@
     const [pPM, setPPM] = useState("");
     const [pSub, setPSub] = useState("");
 
+    // Revisión de cambios ("Cambios desde") — personal: vive solo en tu navegador.
+    const [changesSince, setChangesSince] = useState(() => {
+      try { return localStorage.getItem("rw_changes_since") || ""; } catch (e) { return ""; }
+    });
+    const [onlyChanges, setOnlyChanges] = useState(false);
+    const [showChangesList, setShowChangesList] = useState(true);
+    useEffect(() => {
+      try {
+        if (changesSince) localStorage.setItem("rw_changes_since", changesSince);
+        else localStorage.removeItem("rw_changes_since");
+      } catch (e) { /* navegador sin almacenamiento: no pasa nada */ }
+    }, [changesSince]);
+
     /* ---------- Carga desde la base ---------- */
     const loadDoc = useCallback(async (silent) => {
       if (!silent) setLoading(true); else setSyncing(true);
@@ -151,6 +164,34 @@
       CLIENTS.filter((cl) => (!fPM || cl.pm === fPM) && (!fCliente || cl.c === fCliente)), [fPM, fCliente]);
     const visibleModules = useMemo(() =>
       MODULES.filter((mod) => !fGrupo || mod.g === fGrupo), [fGrupo]);
+
+    /* ---------- Revisión de cambios desde una fecha ----------
+       Resalta las celdas cuya última edición (updatedAt) es igual o
+       posterior a la fecha elegida. No hay historial: se marca que la
+       celda cambió, no de qué valor venía. */
+    const sinceTs = useMemo(() => {
+      if (!changesSince) return null;
+      const t = new Date(changesSince + "T00:00:00").getTime(); // medianoche local
+      return Number.isNaN(t) ? null : t;
+    }, [changesSince]);
+    const isChanged = useCallback((cell) =>
+      sinceTs != null && !!cell && !!cell.updatedAt && new Date(cell.updatedAt).getTime() >= sinceTs,
+      [sinceTs]);
+    const changed = useMemo(() => {
+      if (sinceTs == null) return [];
+      const list = [];
+      visibleModules.forEach((mod) => visibleClients.forEach((cl) => {
+        const c = cells[keyOf(cl.c, mod.m)];
+        if (isChanged(c)) list.push({ ...c, cliente: cl.c, pm: cl.pm, modulo: mod.m, grupo: mod.g });
+      }));
+      return list.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+    }, [sinceTs, cells, visibleClients, visibleModules, isChanged]);
+    // "Ver solo cambios": limita filas/columnas de la matriz a lo que se movió.
+    const changedClientSet = useMemo(() => new Set(changed.map((x) => x.cliente)), [changed]);
+    const changedModuleSet = useMemo(() => new Set(changed.map((x) => x.modulo)), [changed]);
+    const focus = onlyChanges && sinceTs != null;
+    const gridClients = focus ? visibleClients.filter((cl) => changedClientSet.has(cl.c)) : visibleClients;
+    const gridModules = focus ? visibleModules.filter((mod) => changedModuleSet.has(mod.m)) : visibleModules;
     const counts = useMemo(() => {
       const acc = { ACTIVO: 0, CURSO: 0, POTENCIAL: 0, NA: 0, SIN: 0 };
       Object.values(cells).forEach((c) => { if (acc[c.estado] !== undefined) acc[c.estado]++; });
@@ -384,6 +425,86 @@
                 )}
               </div>
 
+              {/* Revisión de cambios desde una fecha (personal, no afecta al equipo) */}
+              <div className="mb-3 rounded-xl border border-pink-200 bg-pink-50/60 px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-pink-700">
+                    <Icon path={I.Cal} className="w-4 h-4" /> Cambios desde
+                  </span>
+                  <input
+                    type="date"
+                    value={changesSince}
+                    onChange={(e) => setChangesSince(e.target.value)}
+                    className="rounded-lg border border-pink-300 bg-white px-2.5 py-1.5 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-pink-300"
+                    aria-label="Resaltar cambios desde esta fecha" />
+                  <button
+                    onClick={() => { const d = new Date(); d.setDate(d.getDate() - 15); setChangesSince(d.toISOString().slice(0, 10)); }}
+                    className="text-xs rounded-lg border border-pink-300 bg-white px-2.5 py-1.5 text-pink-700 hover:bg-pink-100">
+                    Últimos 15 días
+                  </button>
+                  {sinceTs != null && (
+                    <>
+                      <span className="inline-flex items-center rounded-full bg-pink-600 text-white text-xs font-bold px-2.5 py-1">
+                        {changed.length} {changed.length === 1 ? "cambio" : "cambios"}
+                      </span>
+                      <label className="ml-1 flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                        <input type="checkbox" checked={onlyChanges} onChange={(e) => setOnlyChanges(e.target.checked)}
+                          className="accent-pink-600" />
+                        Ver solo cambios
+                      </label>
+                      <button onClick={() => { setChangesSince(""); setOnlyChanges(false); }}
+                        className="ml-1 text-xs text-gray-500 underline hover:text-gray-700">Limpiar</button>
+                    </>
+                  )}
+                  <span className="ml-auto text-[11px] text-gray-400">Solo para ti · no afecta a los demás</span>
+                </div>
+              </div>
+
+              {/* Lista de cambios para la reunión */}
+              {sinceTs != null && (
+                <div className="mb-3 rounded-xl border border-pink-200 bg-white shadow-sm">
+                  <button onClick={() => setShowChangesList((v) => !v)}
+                    className="w-full flex items-center justify-between px-4 py-2.5 text-left">
+                    <span className="text-sm font-bold text-gray-800">
+                      {changed.length} {changed.length === 1 ? "cambio" : "cambios"} desde el {fmtDate(changesSince)}
+                    </span>
+                    <Icon path={showChangesList ? I.ChevronUp : I.ChevronDown} className="w-4 h-4 text-gray-400" />
+                  </button>
+                  {showChangesList && (changed.length === 0 ? (
+                    <p className="px-4 pb-3 text-sm text-gray-400">
+                      No hay cambios en ese periodo con los filtros actuales.
+                    </p>
+                  ) : (
+                    <ul className="max-h-64 overflow-auto divide-y divide-gray-100 border-t border-gray-100">
+                      {changed.map((x) => {
+                        const est = ESTADOS[x.estado] || ESTADOS.SIN;
+                        return (
+                          <li key={keyOf(x.cliente, x.modulo)}>
+                            <button
+                              onClick={() => setSelected({ cliente: x.cliente, pm: x.pm, modulo: x.modulo, grupo: x.grupo })}
+                              className="w-full flex items-center justify-between gap-3 px-4 py-2 text-left hover:bg-pink-50">
+                              <span className="min-w-0">
+                                <span className="text-sm font-medium text-gray-800">{x.cliente}</span>
+                                <span className="text-sm text-gray-400"> · {x.modulo}</span>
+                                <span className="block text-[11px] text-gray-400">{x.pm}</span>
+                              </span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                <span className={"inline-block rounded-full px-2 py-0.5 text-xs font-medium " + est.bg + " " + est.text}>
+                                  {est.label}
+                                </span>
+                                <span className="text-[11px] text-gray-400 whitespace-nowrap">
+                                  {x.updatedBy ? x.updatedBy + " · " : ""}{fmtDateTime(x.updatedAt)}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-3 mb-3 text-xs text-gray-600">
                 {ESTADO_ORDER.map((e) => (
                   <span key={e} className="flex items-center gap-1.5">
@@ -393,6 +514,11 @@
                 ))}
               </div>
 
+              {focus && changed.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-10 text-center text-sm text-gray-400">
+                  No hay cambios desde el {fmtDate(changesSince)} con los filtros actuales. Ajusta la fecha o quita «Ver solo cambios».
+                </div>
+              ) : (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-auto" style={{ maxHeight: "70vh" }}>
                 <table className="border-collapse text-sm min-w-full">
                   <thead>
@@ -400,7 +526,7 @@
                       <th className="sticky left-0 top-0 z-30 bg-white border-b border-r border-gray-200 px-3 py-2 text-left text-xs uppercase tracking-wide text-gray-500 min-w-48">
                         Módulo / Cliente
                       </th>
-                      {visibleClients.map((cl) => (
+                      {gridClients.map((cl) => (
                         <th key={cl.c} className="sticky top-0 z-20 bg-white border-b border-gray-200 px-2 py-2 text-center align-bottom min-w-28">
                           <div className="text-xs font-semibold text-gray-800 leading-tight">{cl.c}</div>
                           <div className="text-[10px] text-gray-400 font-normal">{cl.pm}</div>
@@ -410,12 +536,12 @@
                   </thead>
                   <tbody>
                     {["Procurement", "SCM"].map((grupo) => {
-                      const mods = visibleModules.filter((m) => m.g === grupo);
+                      const mods = gridModules.filter((m) => m.g === grupo);
                       if (!mods.length) return null;
                       return (
                         <React.Fragment key={grupo}>
                           <tr>
-                            <td colSpan={visibleClients.length + 1}
+                            <td colSpan={gridClients.length + 1}
                               className="sticky left-0 z-10 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-white"
                               style={{ background: BRAND.mid }}>
                               {grupo}
@@ -426,20 +552,22 @@
                               <td className="sticky left-0 z-10 bg-white border-r border-b border-gray-100 px-3 py-1.5 font-medium text-gray-700 whitespace-nowrap">
                                 {mod.m}
                               </td>
-                              {visibleClients.map((cl) => {
+                              {gridClients.map((cl) => {
                                 const k = keyOf(cl.c, mod.m);
                                 const cell = cells[k];
                                 const est = cell ? ESTADOS[cell.estado] : ESTADOS.SIN;
-                                const dim = fEstado && cell?.estado !== fEstado;
+                                const chg = isChanged(cell);
+                                const faded = !chg && ((fEstado && cell?.estado !== fEstado) || focus);
                                 const hasExtra = cell && (cell.comentario || (cell.estado === "CURSO" && cell.ticket) || (cell.estado === "POTENCIAL" && cell.sub !== "sin_contactar"));
                                 return (
                                   <td key={k} className="border-b border-gray-100 p-1 text-center">
                                     <button
                                       onClick={() => setSelected({ cliente: cl.c, pm: cl.pm, modulo: mod.m, grupo: mod.g })}
                                       className={`w-full rounded-md border px-1.5 py-1.5 text-[11px] font-medium transition-all
-                                        ${est.bg} ${est.text} ${est.border} ${dim ? "opacity-20" : "hover:ring-2 hover:ring-offset-1"}
+                                        ${est.bg} ${est.text} ${est.border}
+                                        ${chg ? "ring-2 ring-pink-500 ring-offset-1" : (faded ? "opacity-20" : "hover:ring-2 hover:ring-offset-1")}
                                         ${cell?.estado === "SIN" ? "border-dashed-cell" : ""}`}
-                                      title={`${cl.c} · ${mod.m} — ${est.label}`}>
+                                      title={`${cl.c} · ${mod.m} — ${est.label}${chg ? " · cambiado en el periodo" : ""}`}>
                                       {cell?.estado === "SIN" ? "—" : est.label}
                                       {hasExtra && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full align-middle" style={{ background: BRAND.mid }} />}
                                     </button>
@@ -454,6 +582,7 @@
                   </tbody>
                 </table>
               </div>
+              )}
               <p className="mt-2 text-xs text-gray-400">
                 Haz clic en cualquier celda para editar su estado, seguimiento comercial, ticket y comentario. El punto <span className="inline-block w-1.5 h-1.5 rounded-full align-middle" style={{ background: BRAND.mid }} /> indica que la celda tiene seguimiento o comentario.
               </p>
