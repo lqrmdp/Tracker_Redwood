@@ -2,8 +2,8 @@
    oracle.js — Información de referencia de Oracle (NO sensible)
    Plan de adopción Redwood para SCM: fechas de "fin de co-existencia"
    por módulo y timeline oficial. Es informativo; no depende del login.
-   FUENTE: material de Oracle compartido por Facundo Bodner (grupo de
-   líderes), noviembre 2026. Oracle MUEVE estas fechas: para actualizar,
+   FUENTE: material de Oracle compartido en el grupo de líderes de
+   Witbor, noviembre 2026. Oracle MUEVE estas fechas: para actualizar,
    edita este archivo (RELEASE por módulo, timeline, notas) y vuelve a
    publicar. Publica en window.RW: ORACLE
    ============================================================ */
@@ -58,7 +58,7 @@
   ];
 
   const ORACLE = {
-    fuente: "Material de Oracle · compartido por Facundo Bodner (grupo de líderes)",
+    fuente: "Material de Oracle · grupo de líderes de Witbor",
     fecha: "Noviembre 2026",
     tituloPlan: "SCM Redwood Adoption Plan",
     deadline: "Nuevo deadline (movido un trimestre): adopción de todo SCM antes de 27B — para fin de 27A — salvo las excepciones de features.",
