@@ -13,7 +13,7 @@
   const {
     BRAND, MODULES, ESTADOS, ESTADO_ORDER, SUBS, SUB_ORDER,
     keyOf, buildSeedDoc, fmtDateTime, fmtDate, csvEscape,
-    Icon, I, LockScreen, FilterSelect, DetailModal, HoursTab,
+    Icon, I, LockScreen, FilterSelect, DetailModal, HoursTab, OracleTab, ORACLE,
     getSession, loadDefinitions, loadCells, upsertCell, subscribeCells,
     loadHours, subscribeHours,
   } = window.RW;
@@ -285,6 +285,7 @@
       { id: "potenciales",  label: "Potenciales",  icon: I.Target, badge: potenciales.filter((p) => p.sub !== "descartado").length },
       { id: "dashboard",    label: "Dashboard",    icon: I.Bar },
       { id: "estimaciones", label: "Horas",        icon: I.Ticket },
+      { id: "oracle",       label: "Adopción Oracle", icon: I.Flag },
     ];
 
     return (
@@ -551,6 +552,13 @@
                             <tr key={mod.m} className="hover:bg-gray-50">
                               <td className="sticky left-0 z-10 bg-white border-r border-b border-gray-100 px-3 py-1.5 font-medium text-gray-700 whitespace-nowrap">
                                 {mod.m}
+                                {ORACLE.moduloRelease[mod.m] && (
+                                  <span
+                                    title={`Oracle: la UI clásica deja de verse (fin de co-existencia) desde ${ORACLE.moduloRelease[mod.m]}. Detalle en la pestaña «Adopción Oracle».`}
+                                    className="ml-2 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 align-middle">
+                                    {ORACLE.moduloRelease[mod.m]}
+                                  </span>
+                                )}
                               </td>
                               {gridClients.map((cl) => {
                                 const k = keyOf(cl.c, mod.m);
@@ -585,6 +593,7 @@
               )}
               <p className="mt-2 text-xs text-gray-400">
                 Haz clic en cualquier celda para editar su estado, seguimiento comercial, ticket y comentario. El punto <span className="inline-block w-1.5 h-1.5 rounded-full align-middle" style={{ background: BRAND.mid }} /> indica que la celda tiene seguimiento o comentario.
+                {" "}El tag <span className="inline-block rounded px-1 py-0.5 text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 align-middle">27B</span> junto al módulo es el release de Oracle en que termina la co-existencia (la UI clásica deja de verse). Detalle en la pestaña «Adopción Oracle».
               </p>
             </section>
           )}
@@ -782,6 +791,9 @@
           {tab === "estimaciones" && (
             <HoursTab cells={cells} hoursData={hoursData} testMode={testMode} onSaved={setHoursData} />
           )}
+
+          {/* ADOPCIÓN ORACLE (informativo) */}
+          {tab === "oracle" && <OracleTab />}
         </main>
 
         <footer className="max-w-7xl mx-auto px-4 pb-6 text-xs text-gray-400">

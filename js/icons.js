@@ -31,6 +31,8 @@
     Lock:   <><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></>,
     ChevronDown: <polyline points="6 9 12 15 18 9"/>,
     ChevronUp:   <polyline points="18 15 12 9 6 15"/>,
+    Info: <><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></>,
+    Flag: <><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></>,
   };
 
   window.RW = Object.assign(window.RW || {}, { Icon, I });
